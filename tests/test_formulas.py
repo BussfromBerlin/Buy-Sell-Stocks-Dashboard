@@ -2,16 +2,22 @@ import unittest
 from datetime import date
 
 from stocks.book import champion_note, champion_prices, rank_rows
+from stocks.analytics import frame_snapshot, ticker_analytics
+from stocks.feed import Bar
 from stocks.indicators import (
+    accumulation_distribution,
     champion_size,
+    ichimoku_series,
     lightweight_call,
     log_ohlc,
     nash_score,
     roc_series,
+    rsi_wilder,
     scored_signal,
     soft_score,
     ticker_risk,
     trix_series,
+    tsi_series,
     watchlist_day,
 )
 from stocks.llss import KNOWN_TURNS, latest_alert, turn_label
@@ -87,6 +93,39 @@ class FormulaTests(unittest.TestCase):
         closes = [float(i) for i in range(1, 80)]
         series = [value for value in trix_series(closes, 3) if value is not None]
         self.assertGreater(series[-1], 0)
+
+    def test_rsi_and_tsi_and_ad(self):
+        closes = [100.0 + (i % 5) - 2 for i in range(40)]
+        highs = [c + 1 for c in closes]
+        lows = [c - 1 for c in closes]
+        volumes = [1_000_000.0] * len(closes)
+        rsi = rsi_wilder(closes, 14)
+        self.assertIsNotNone(rsi[-1])
+        long_closes = [100.0 + i * 0.1 for i in range(120)]
+        tsi, sig = tsi_series(long_closes)
+        self.assertIsNotNone(tsi[-1])
+        self.assertIsNotNone(sig[-1])
+        ad = accumulation_distribution(highs, lows, closes, volumes)
+        self.assertIsNotNone(ad[-1])
+        ichi = ichimoku_series(highs, lows, closes)
+        self.assertEqual(len(ichi["tenkan"]), len(closes))
+
+    def test_analytics_snapshot(self):
+        bars = [
+            Bar(
+                date=f"2020-01-{day:02d}",
+                open=100 + day,
+                high=102 + day,
+                low=99 + day,
+                close=101 + day,
+                volume=1e6,
+            )
+            for day in range(1, 29)
+        ]
+        snap = frame_snapshot(bars, "1wk")
+        assert snap is not None
+        self.assertIn("ema200", snap["indicators"])
+        self.assertIn("eodBullets", ticker_analytics("TST", bars, bars))
 
 
 class LlssTests(unittest.TestCase):

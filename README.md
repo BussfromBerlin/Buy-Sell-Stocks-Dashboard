@@ -35,3 +35,7 @@ Entry keeps the Champion entry date and price. Exit signal shows the Champion ex
 4. **LLSS turns on NDX.** The monthly LLSS series is not in the source, so there is no LLSS line. The Nasdaq-100 close is plotted from 2023-07-01, with only these turns marked: unconfirmed bottom 31 Oct 2023 at 14,409.78 (not below −1.0), unconfirmed top 28 Jun 2024 at 19,682.87 (not above +1.5), confirmed bottom 31 Jul 2026 at 28,274 (below −1.0). A turn counts after the second following month-end. The latest completed turn is confirmed, so the Champion card does not raise an unconfirmed-turn alert.
 
 Prices: `https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval={1d|1wk}&range=10y`. `NDX` is `^NDX`. Liquidity: `https://fred.stlouisfed.org/graph/fredgraph.csv?id={WALCL|WTREGEN|RRPONTSYD}`.
+
+## Indicator analytics (EOD)
+
+Each dashboard build attaches `indicatorAnalytics` (Ichimoku 9/26/52, EMA200, RSI14, TSI, TRIX 3/5/16, Accum/Dist on weekly and daily bars) for every book ticker. Head-of-Staff and other consumers can use `GET /api/indicators` for that object alone. Contract notes live in the Tradinview Project store at `docs/stocks-dashboard-indicator-api.md`.

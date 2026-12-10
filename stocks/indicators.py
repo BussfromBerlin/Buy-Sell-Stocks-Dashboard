@@ -450,3 +450,174 @@ def roc_zone(roc: float, mean: float, std: float) -> tuple[float | None, str]:
     if z_score < -1:
         return z_score, "LOW"
     return z_score, "AVERAGE"
+
+
+# --- NVDA / Head-of-Staff chart set (see nvda-chart-indicator-brief.md) ---
+
+ICHIMOKU_TENKAN = 9
+ICHIMOKU_KIJUN = 26
+ICHIMOKU_SENKOU_B = 52
+ICHIMOKU_DISPLACEMENT = 26
+
+EMA_TREND = 200
+RSI_PERIOD = 14
+
+# TSI: double-smoothed momentum. Chart label "TSI 9" is the signal EMA period.
+TSI_LONG = 25
+TSI_SHORT = 13
+TSI_SIGNAL = 9
+
+ANALYTICS_TRIX_PERIODS = (3, 5, 16)
+
+
+def _hl_midpoint(
+    highs: list[float],
+    lows: list[float],
+    period: int,
+) -> list[float | None]:
+    """(highest high + lowest low) / 2 over `period` bars (Ichimoku conversion/base)."""
+    n = len(highs)
+    out: list[float | None] = [None] * n
+    for i in range(period - 1, n):
+        window_h = highs[i - period + 1 : i + 1]
+        window_l = lows[i - period + 1 : i + 1]
+        out[i] = (max(window_h) + min(window_l)) / 2.0
+    return out
+
+
+def ichimoku_series(
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    tenkan_period: int = ICHIMOKU_TENKAN,
+    kijun_period: int = ICHIMOKU_KIJUN,
+    senkou_b_period: int = ICHIMOKU_SENKOU_B,
+    displacement: int = ICHIMOKU_DISPLACEMENT,
+) -> dict[str, list[float | None]]:
+    """Ichimoku (9, 26, 52, displacement 26).
+
+    Tenkan = (HH + LL) / 2 over 9. Kijun = (HH + LL) / 2 over 26.
+    Senkou A = (Tenkan + Kijun) / 2, plotted +displacement (stored at index i for bar i).
+    Senkou B = (HH + LL) / 2 over 52, plotted +displacement.
+    Chikou = close, plotted −displacement (stored at index i − displacement).
+    """
+    tenkan = _hl_midpoint(highs, lows, tenkan_period)
+    kijun = _hl_midpoint(highs, lows, kijun_period)
+    senkou_b_src = _hl_midpoint(highs, lows, senkou_b_period)
+    n = len(closes)
+    senkou_a: list[float | None] = [None] * n
+    senkou_b: list[float | None] = [None] * n
+    chikou: list[float | None] = [None] * n
+    for i in range(n):
+        if tenkan[i] is not None and kijun[i] is not None:
+            forward = i + displacement
+            if forward < n:
+                senkou_a[forward] = (tenkan[i] + kijun[i]) / 2.0
+        if senkou_b_src[i] is not None:
+            forward = i + displacement
+            if forward < n:
+                senkou_b[forward] = senkou_b_src[i]
+        back = i - displacement
+        if back >= 0:
+            chikou[back] = closes[i]
+    return {
+        "tenkan": tenkan,
+        "kijun": kijun,
+        "senkouA": senkou_a,
+        "senkouB": senkou_b,
+        "chikou": chikou,
+    }
+
+
+def rsi_wilder(closes: list[float], period: int = RSI_PERIOD) -> list[float | None]:
+    """RSI(14): RS = Wilder-smoothed avg gain / avg loss; RSI = 100 − 100/(1+RS)."""
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    if n < period + 1:
+        return out
+    gains = 0.0
+    losses = 0.0
+    for i in range(1, period + 1):
+        delta = closes[i] - closes[i - 1]
+        if delta >= 0:
+            gains += delta
+        else:
+            losses -= delta
+    avg_gain = gains / period
+    avg_loss = losses / period
+    if avg_loss == 0:
+        out[period] = 100.0
+    else:
+        rs = avg_gain / avg_loss
+        out[period] = 100.0 - 100.0 / (1.0 + rs)
+    for i in range(period + 1, n):
+        delta = closes[i] - closes[i - 1]
+        gain = delta if delta > 0 else 0.0
+        loss = -delta if delta < 0 else 0.0
+        avg_gain = (avg_gain * (period - 1) + gain) / period
+        avg_loss = (avg_loss * (period - 1) + loss) / period
+        if avg_loss == 0:
+            out[i] = 100.0
+        else:
+            rs = avg_gain / avg_loss
+            out[i] = 100.0 - 100.0 / (1.0 + rs)
+    return out
+
+
+def tsi_series(
+    closes: list[float],
+    long_period: int = TSI_LONG,
+    short_period: int = TSI_SHORT,
+    signal_period: int = TSI_SIGNAL,
+) -> tuple[list[float | None], list[float | None]]:
+    """TSI with signal (chart label TSI 9 = signal EMA period).
+
+    Price change PC_t = Close_t − Close_{t−1}. Double-smooth PC and |PC| with
+    EMA(long) then EMA(short). TSI = 100 × smoothed_PC / smoothed_|PC|.
+    Signal = EMA(TSI, signal_period).
+    """
+    n = len(closes)
+    if n < 2:
+        empty: list[float | None] = [None] * n
+        return empty, empty
+    changes: list[float | None] = [None] + [
+        closes[i] - closes[i - 1] for i in range(1, n)
+    ]
+    abs_changes: list[float | None] = [None if c is None else abs(c) for c in changes]
+    smooth_pc = ema(ema(changes, long_period), short_period)
+    smooth_abs = ema(ema(abs_changes, long_period), short_period)
+    tsi: list[float | None] = [None] * n
+    for i in range(n):
+        if smooth_pc[i] is None or not smooth_abs[i]:
+            continue
+        tsi[i] = 100.0 * smooth_pc[i] / smooth_abs[i]
+    signal = ema(tsi, signal_period)
+    return tsi, signal
+
+
+def accumulation_distribution(
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    volumes: list[float],
+) -> list[float | None]:
+    """Accumulation/Distribution: CLV × Volume, cumulative.
+
+    CLV = ((Close−Low)−(High−Close)) / (High−Low); if High = Low use 0.
+    AD_t = AD_{t−1} + CLV × Volume.
+    """
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    total = 0.0
+    started = False
+    for i in range(n):
+        span = highs[i] - lows[i]
+        if span == 0:
+            clv = 0.0
+        else:
+            clv = ((closes[i] - lows[i]) - (highs[i] - closes[i])) / span
+        total += clv * volumes[i]
+        started = True
+        if started:
+            out[i] = total
+    return out

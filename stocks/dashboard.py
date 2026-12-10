@@ -6,6 +6,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 
+from stocks.analytics import build_indicator_analytics
 from stocks.book import analyze, rank_rows
 from stocks.feed import fetch_fred, fetch_nasdaq100, fetch_yahoo, yahoo_symbol
 from stocks.indicators import (
@@ -92,10 +93,13 @@ def build(progress=None, refresh: bool = False) -> dict:
     ndx_rows = [analyses[ticker] for ticker in symbols if ticker in analyses]
     mri_rows, liquidity = compute_mri_rows(frames, None if fred_failed else fred)
     llss = _llss(frames.get(("^NDX", "1d"), []))
+    indicator_analytics = build_indicator_analytics(book_names, frames, yahoo_symbol)
+    indicator_analytics["generatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     payload = {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "refreshed": refresh,
         "errors": errors,
+        "indicatorAnalytics": indicator_analytics,
         "watchlistIndex": _watchlist_index(watch_rows),
         "ndxRoc": _ndx_roc(frames.get(("^NDX", "1d"), []), (mri_rows, liquidity)),
         "nashMri": _nash(watch_rows, mri_rows, liquidity),
