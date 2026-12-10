@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(STATE.status()).encode()
             self._send(200, body, "application/json")
             return
-        if path == "/api/dashboard":
+        if path in ("/api/dashboard", "/api/indicators"):
             with STATE.lock:
                 ready = STATE.ready
                 error = STATE.error
@@ -125,7 +125,11 @@ class Handler(BaseHTTPRequestHandler):
             if not ready:
                 self._send(202, json.dumps(STATE.status()).encode(), "application/json")
                 return
-            self._send(200, json.dumps(payload).encode(), "application/json")
+            if path == "/api/indicators":
+                body = json.dumps(payload.get("indicatorAnalytics", {})).encode()
+            else:
+                body = json.dumps(payload).encode()
+            self._send(200, body, "application/json")
             return
         if path == "/favicon.ico":
             self._send(204, b"", "image/x-icon")
