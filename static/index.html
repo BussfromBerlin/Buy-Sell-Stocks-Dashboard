@@ -390,6 +390,9 @@ function render(data) {
   const ndxBtn = el("button", { id: "tab-ndx100", type: "button", "aria-selected": "false" }, [`NDX 100 (${data.ndxCount})`]);
   tabs.append(watchBtn, ndxBtn);
   book.append(tabs);
+  book.append(el("p", { id: "dash1-trix-context", class: "missing-note" }, [
+    "Dash1 cross-reference (display only): weekly TRIX2 at or below the ticker’s 10th percentile (TRIX2 ≤p10 on TRIX Dash1, Champion 2/5/7) flags a possible reversal setup—not a Champion buy or gate. TradingView TRIX scale ≠ Dash1 (often ~100× on the same name, e.g. MU). When Pulse and Champion are both BUY on Dash1, use that as a higher-conviction watch only.",
+  ]));
   book.append(el("p", { class: "caption" }, [
     "Buy and sell are Champion: weekly TRIX 2/5/7 on price, daily TRIX 3/6/16 and ADX(14) on ln(H/L/C), score at least 3.0. Missing Tx is not a veto. LLSS is not a gate. Pulse is a column, not the trade. Entry and Exit signal are Champion prices.",
   ]));
