@@ -27,6 +27,10 @@ Entry keeps the Champion entry date and price. Exit signal shows the Champion ex
 - Dash1 watchlist: the 45 names in Dash1 `watchlist.json` as of 2026-11-08 13:10 UTC, in that order. It is not labeled as a universe of 42.
 - NDX 100: https://api.nasdaq.com/api/quote/list-type/nasdaq100
 
+## Dash1 TRIX2 context (display only)
+
+Dash1 cross-reference (display only): weekly TRIX2 at or below the ticker’s 10th percentile (TRIX2 ≤p10 on TRIX Dash1, Champion 2/5/7) flags a possible reversal setup—not a Champion buy or gate. TradingView TRIX scale ≠ Dash1 (often ~100× on the same name, e.g. MU). When Pulse and Champion are both BUY on Dash1, use that as a higher-conviction watch only.
+
 ## Charts
 
 1. **Dash1 Watchlist Risk / ROC Indices.** Daily ROC(10) for every watchlist name except NDX. ROC index is the equal-weight mean. Risk is `clamp(50 − roc×3 + (negative% − 50)×0.45)`. The chart starts 2025-08-14. The headline risk index is the cross-section of model, weekly, and daily calls, ROC, the 52-week drawdown, and ATR.
