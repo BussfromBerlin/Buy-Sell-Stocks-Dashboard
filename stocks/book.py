@@ -246,7 +246,7 @@ def analyze(ticker: str, daily: list[Bar], weekly: list[Bar]) -> dict:
         for i in range(len(daily))
         if roc[i] is not None
     ]
-    return {
+    row = {
         "ticker": ticker,
         "price": price,
         "priceText": _fmt(price),
@@ -266,6 +266,10 @@ def analyze(ticker: str, daily: list[Bar], weekly: list[Bar]) -> dict:
         "rocPoints": roc_points,
         "missing": False,
     }
+    from stocks.pulse_champion_blink import annotate_pulse_champion_blink_row  # noqa: WPS433
+
+    annotate_pulse_champion_blink_row(row, daily, weekly)
+    return row
 
 
 def _pulse(weekly_call, daily_call, weekly_trix2, cmf, soft) -> tuple[str | None, str]:
