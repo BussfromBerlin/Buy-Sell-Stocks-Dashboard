@@ -259,7 +259,8 @@ def _champion_card() -> dict:
         "rules": (
             "Entry is a scored BUY: weekly TRIX2 > TRIX5, ADX(14) > 25 on log prices, "
             "and daily lite BUY, score at least 3.0. Weekly TRIX2 ≤ 0 is SELL. "
-            "Tx P(BUY) is not in the source, so that bit is off and a buy is sized at 0.714×."
+            "Tx P(BUY) is not in the source, so that bit is off and a buy is sized at 0.714×. "
+            "Green row flash for Champion×Reversal alignment is display-only (not a gate)."
         ),
     }
 

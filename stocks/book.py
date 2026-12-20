@@ -266,9 +266,13 @@ def analyze(ticker: str, daily: list[Bar], weekly: list[Bar]) -> dict:
         "rocPoints": roc_points,
         "missing": False,
     }
+    from stocks.champion_reversal_alignment import (  # noqa: WPS433
+        annotate_champion_reversal_alignment_row,
+    )
     from stocks.pulse_champion_blink import annotate_pulse_champion_blink_row  # noqa: WPS433
 
     annotate_pulse_champion_blink_row(row, daily, weekly)
+    annotate_champion_reversal_alignment_row(row, daily, weekly)
     return row
 
 
