@@ -4,18 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stocks</title>
+<script>
+(function () {
+  const key = "stocks-theme";
+  const stored = localStorage.getItem(key);
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = stored === "light" || stored === "dark" ? stored : (prefersDark ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", theme);
+})();
+</script>
 <style>
   :root {
+    color-scheme: light;
     --bg: #efeae2;
     --ink: #1c1916;
     --muted: #5f584e;
     --card: #f7f4ee;
+    --surface: #fff;
     --line: #d8d0c4;
+    --grid: #eee8df;
     --buy: #1c6b45;
     --sell: #9d342c;
     --wait: #8a5a12;
     --blue: #1f4e79;
+    --purple: #6b4c7a;
     --red: #8e2f2f;
+    --note-bg: #fff8e8;
+    --note-border: #e4d3a4;
+    --alert-on-bg: #f8e8e4;
+    --alert-on-border: #e2b2aa;
+    --alert-off-bg: #eef5ef;
+    --alert-off-border: #c9ddcc;
+    --btn-fg: #fff;
+    --chart-stroke: #fff;
+    --stripe-risk-on: rgba(28, 107, 69, 0.22);
+    --stripe-risk-off: rgba(142, 47, 47, 0.22);
+    --legend-risk-on: rgba(28, 107, 69, 0.55);
+    --legend-risk-off: rgba(142, 47, 47, 0.55);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f1218;
+    --ink: #e8e4dc;
+    --muted: #9aa3b0;
+    --card: #171c26;
+    --surface: #1e2531;
+    --line: #2e3744;
+    --grid: #252d3a;
+    --buy: #79c37a;
+    --sell: #ef6f6c;
+    --wait: #f4a261;
+    --blue: #6ea8fe;
+    --purple: #c4a5d4;
+    --red: #ef6f6c;
+    --note-bg: #2a2418;
+    --note-border: #5c4e32;
+    --alert-on-bg: #2a1c1a;
+    --alert-on-border: #6b4038;
+    --alert-off-bg: #1a2420;
+    --alert-off-border: #355044;
+    --btn-fg: #0f1218;
+    --chart-stroke: #171c26;
+    --stripe-risk-on: rgba(121, 195, 122, 0.28);
+    --stripe-risk-off: rgba(239, 111, 108, 0.28);
+    --legend-risk-on: rgba(121, 195, 122, 0.65);
+    --legend-risk-off: rgba(239, 111, 108, 0.65);
   }
   * { box-sizing: border-box; }
   body {
@@ -25,19 +78,42 @@
     font: 15px/1.45 "Segoe UI", "Helvetica Neue", sans-serif;
   }
   header, main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
-  header { display: flex; justify-content: space-between; gap: 24px; align-items: end; padding: 28px 0 12px; }
+  header { display: flex; justify-content: space-between; gap: 24px; align-items: end; padding: 28px 0 12px; flex-wrap: wrap; }
   .kicker { margin: 0; letter-spacing: 0.14em; text-transform: uppercase; font-size: 12px; color: var(--muted); }
   h1 { margin: 2px 0 0; font: 600 42px/1 Georgia, "Iowan Old Style", serif; }
-  .actions { display: flex; align-items: center; gap: 12px; }
-  #status { margin: 0; color: var(--muted); text-align: right; }
-  #refresh {
-    border: 1px solid var(--ink);
-    background: var(--ink);
-    color: #fff;
+  .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  #status { margin: 0; color: var(--muted); text-align: right; flex: 1 1 100%; }
+  @media (min-width: 720px) { #status { flex: 0 1 auto; order: 0; } }
+  .signal-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .signal-filter .filter-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-right: 2px;
+  }
+  .chip, #theme-toggle, #refresh {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
     border-radius: 999px;
-    padding: 8px 16px;
+    padding: 8px 14px;
     font: inherit;
     cursor: pointer;
+    font-size: 13px;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--btn-fg); border-color: var(--ink); }
+  .chip.BUY[aria-pressed="true"] { background: var(--buy); border-color: var(--buy); color: #fff; }
+  .chip.WAIT[aria-pressed="true"] { background: var(--wait); border-color: var(--wait); color: #fff; }
+  .chip.SELL[aria-pressed="true"] { background: var(--sell); border-color: var(--sell); color: #fff; }
+  :root[data-theme="dark"] .chip.WAIT[aria-pressed="true"] { color: #1c1916; }
+  #refresh {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--btn-fg);
   }
   #refresh[disabled] { opacity: 0.55; cursor: progress; }
   #app[aria-busy="true"] { opacity: 0.45; pointer-events: none; }
@@ -51,23 +127,24 @@
   .card h2 { margin: 0; font: 600 22px/1.2 Georgia, serif; }
   .sub { margin: 4px 0 10px; color: var(--muted); }
   .metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
-  .metrics div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 108px; }
+  .metrics div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 108px; }
   .metrics span { display: block; color: var(--muted); font-size: 12px; }
   .metrics strong { font-variant-numeric: tabular-nums; }
   svg { width: 100%; height: auto; display: block; }
-  .missing-note { background: #fff8e8; border: 1px solid #e4d3a4; border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
-  .alert-on { background: #f8e8e4; border: 1px solid #e2b2aa; border-radius: 8px; padding: 10px 12px; font-weight: 650; }
-  .alert-off { background: #eef5ef; border: 1px solid #c9ddcc; border-radius: 8px; padding: 10px 12px; }
+  .missing-note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
+  .alert-on { background: var(--alert-on-bg); border: 1px solid var(--alert-on-border); border-radius: 8px; padding: 10px 12px; font-weight: 650; }
+  .alert-off { background: var(--alert-off-bg); border: 1px solid var(--alert-off-border); border-radius: 8px; padding: 10px 12px; }
   .tabs { display: flex; gap: 8px; margin: 8px 0; }
   .tabs button {
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--surface);
     border-radius: 999px;
     padding: 8px 14px;
     font: inherit;
     cursor: pointer;
+    color: var(--ink);
   }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--btn-fg); border-color: var(--ink); }
   .caption { color: var(--muted); font-size: 13px; }
   .table-wrap { overflow-x: auto; }
   table { width: max-content; min-width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13.5px; }
@@ -79,7 +156,7 @@
   .SELL { color: var(--sell); font-weight: 700; }
   .WAIT { color: var(--wait); font-weight: 700; }
   .empty { padding: 18px; color: var(--muted); }
-  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
 </style>
 </head>
@@ -91,14 +168,108 @@
   </div>
   <div class="actions">
     <p id="status">Loading prices…</p>
+    <div class="signal-filter" role="group" aria-label="Filter by Champion signal">
+      <span class="filter-label" id="signal-filter-label">Signal</span>
+      <button type="button" class="chip BUY" data-signal="BUY" aria-pressed="true" aria-labelledby="signal-filter-label">BUY</button>
+      <button type="button" class="chip WAIT" data-signal="WAIT" aria-pressed="true" aria-labelledby="signal-filter-label">WAIT</button>
+      <button type="button" class="chip SELL" data-signal="SELL" aria-pressed="true" aria-labelledby="signal-filter-label">SELL</button>
+    </div>
+    <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
     <button id="refresh" type="button">Refresh</button>
   </div>
 </header>
 <main id="app"></main>
 <script>
+const STORAGE_THEME = "stocks-theme";
+const STORAGE_SIGNALS = "stocks-signal-filter";
+const ALL_SIGNALS = ["BUY", "WAIT", "SELL"];
+
 const statusEl = document.getElementById("status");
 const refreshBtn = document.getElementById("refresh");
+const themeToggle = document.getElementById("theme-toggle");
 const app = document.getElementById("app");
+const signalChips = Array.from(document.querySelectorAll(".chip[data-signal]"));
+
+let dashboardData = null;
+let activeBookTab = "watchlist";
+let bookTableHost = null;
+let bookCountsEl = null;
+let bookWatchBtn = null;
+let bookNdxBtn = null;
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function loadSignalFilter() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SIGNALS);
+    if (!raw) return new Set(ALL_SIGNALS);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.length) return new Set(ALL_SIGNALS);
+    const valid = parsed.filter((value) => ALL_SIGNALS.includes(value));
+    return valid.length ? new Set(valid) : new Set(ALL_SIGNALS);
+  } catch {
+    return new Set(ALL_SIGNALS);
+  }
+}
+
+let signalFilter = loadSignalFilter();
+
+function persistSignalFilter() {
+  localStorage.setItem(STORAGE_SIGNALS, JSON.stringify([...signalFilter].sort()));
+}
+
+function syncSignalChips() {
+  signalChips.forEach((chip) => {
+    const on = signalFilter.has(chip.dataset.signal);
+    chip.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem(STORAGE_THEME, theme);
+  const dark = theme === "dark";
+  themeToggle.setAttribute("aria-pressed", dark ? "true" : "false");
+  themeToggle.textContent = dark ? "Light mode" : "Dark mode";
+}
+
+function initTheme() {
+  const theme = document.documentElement.getAttribute("data-theme") || "light";
+  applyTheme(theme);
+}
+
+function toggleTheme() {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(next);
+  if (dashboardData && bookTableHost) refreshBookView();
+}
+
+function toggleSignalChip(chip) {
+  const signal = chip.dataset.signal;
+  const next = new Set(signalFilter);
+  if (next.has(signal)) {
+    if (next.size <= 1) return;
+    next.delete(signal);
+  } else {
+    next.add(signal);
+  }
+  signalFilter = next;
+  persistSignalFilter();
+  syncSignalChips();
+  if (dashboardData && bookTableHost) refreshBookView();
+}
+
+function filterRowsBySignal(rows) {
+  if (signalFilter.size >= ALL_SIGNALS.length) return rows;
+  return rows.filter((row) => signalFilter.has(row.champion));
+}
+
+syncSignalChips();
+initTheme();
+signalChips.forEach((chip) => chip.addEventListener("click", () => toggleSignalChip(chip)));
+themeToggle.addEventListener("click", toggleTheme);
 
 function text(value) {
   if (value == null || value === "") return "—";
@@ -150,17 +321,20 @@ function add(svg, name, attrs) {
 }
 
 function drawAxes(svg, width, height, pad, y0, y1, dates) {
-  add(svg, "line", { x1: pad.l, x2: width - pad.r, y1: height - pad.b, y2: height - pad.b, stroke: "#d8d0c4" });
+  const axis = cssVar("--line");
+  const grid = cssVar("--grid");
+  const muted = cssVar("--muted");
+  add(svg, "line", { x1: pad.l, x2: width - pad.r, y1: height - pad.b, y2: height - pad.b, stroke: axis });
   [0, 0.5, 1].forEach((t) => {
     const y = pad.t + (height - pad.t - pad.b) * t;
-    add(svg, "line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: "#eee8df" });
+    add(svg, "line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: grid });
     const value = y1 - (y1 - y0) * t;
-    add(svg, "text", { x: 8, y: y + 4, fill: "#5f584e", "font-size": 11 }).textContent = value.toFixed(1);
+    add(svg, "text", { x: 8, y: y + 4, fill: muted, "font-size": 11 }).textContent = value.toFixed(1);
   });
   if (dates.length) {
     [dates[0], dates[Math.floor(dates.length / 2)], dates[dates.length - 1]].forEach((iso, index) => {
       const x = index === 0 ? pad.l : index === 2 ? width - pad.r : (pad.l + width - pad.r) / 2;
-      add(svg, "text", { x, y: height - 8, fill: "#5f584e", "font-size": 11, "text-anchor": index === 1 ? "middle" : index === 2 ? "end" : "start" }).textContent = iso;
+      add(svg, "text", { x, y: height - 8, fill: muted, "font-size": 11, "text-anchor": index === 1 ? "middle" : index === 2 ? "end" : "start" }).textContent = iso;
     });
   }
 }
@@ -197,7 +371,7 @@ function watchChart(card, series) {
   const t1 = parseDate(series[series.length - 1].date);
   drawAxes(svg, width, height, pad, rocY[0], rocY[1], series.map((row) => row.date));
   const roc = series.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row.roc, rocY[0], rocY[1], height, pad)]);
-  polyline(svg, roc, "#1f4e79", 1.8);
+  polyline(svg, roc, cssVar("--blue"), 1.8);
   for (let i = 1; i < series.length; i += 1) {
     const color = riskColor(series[i].risk);
     const x1 = xScale(parseDate(series[i - 1].date), t0, t1, width, pad);
@@ -210,15 +384,27 @@ function watchChart(card, series) {
     });
   }
   card.append(svg);
-  card.append(legend([["#1f4e79", "ROC index"], ["#8e2f2f", "Risk index, blue to red"]]));
+  card.append(legend([[cssVar("--blue"), "ROC index"], [cssVar("--red"), "Risk index, blue to red"]]));
 }
 
 function riskColor(value) {
   const t = Math.max(0, Math.min(1, value / 100));
-  const r = Math.round(31 + (142 - 31) * t);
-  const g = Math.round(78 + (47 - 78) * t);
-  const b = Math.round(121 + (47 - 121) * t);
-  return `rgb(${r},${g},${b})`;
+  const blue = cssVar("--blue");
+  const red = cssVar("--red");
+  if (blue.startsWith("#") && red.startsWith("#")) {
+    const parse = (hex) => [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16),
+    ];
+    const [r0, g0, b0] = parse(blue.length === 7 ? blue : "#1f4e79");
+    const [r1, g1, b1] = parse(red.length === 7 ? red : "#8e2f2f");
+    const r = Math.round(r0 + (r1 - r0) * t);
+    const g = Math.round(g0 + (g1 - g0) * t);
+    const b = Math.round(b0 + (b1 - b0) * t);
+    return `rgb(${r},${g},${b})`;
+  }
+  return t > 0.5 ? red : blue;
 }
 
 function nashMriChart(card, series) {
@@ -240,10 +426,12 @@ function nashMriChart(card, series) {
     const x1 = xScale(parseDate(plotted[1].date), t0, t1, width, pad);
     stripeWidth = Math.max(1, (x1 - x0) * 0.9);
   }
+  const stripeOn = cssVar("--stripe-risk-on");
+  const stripeOff = cssVar("--stripe-risk-off");
   plotted.forEach((row) => {
     if (!row.nashState) return;
     const x = xScale(parseDate(row.date), t0, t1, width, pad);
-    const fill = row.nashState === "RISK_ON" ? "rgba(28, 107, 69, 0.22)" : "rgba(142, 47, 47, 0.22)";
+    const fill = row.nashState === "RISK_ON" ? stripeOn : stripeOff;
     add(svg, "rect", {
       x: x - stripeWidth / 2,
       y: chartTop,
@@ -259,14 +447,14 @@ function nashMriChart(card, series) {
       xScale(parseDate(row.date), t0, t1, width, pad),
       yScale(row.mri, yMri[0], yMri[1], height, pad),
     ]),
-    "#1f4e79",
+    cssVar("--blue"),
     1.8,
   );
   card.append(svg);
   card.append(legend([
-    ["rgba(28, 107, 69, 0.55)", "Risk ON"],
-    ["rgba(142, 47, 47, 0.55)", "Risk OFF"],
-    ["#1f4e79", "MRI"],
+    [cssVar("--legend-risk-on"), "Risk ON"],
+    [cssVar("--legend-risk-off"), "Risk OFF"],
+    [cssVar("--blue"), "MRI"],
   ]));
   card.append(el("p", { class: "caption" }, ["Nash score ≥ 65 = Risk OFF; below 65 = Risk ON."]));
 }
@@ -285,12 +473,12 @@ function dualChart(card, series, leftKey, rightKey, titleLeft, titleRight) {
   const t0 = parseDate(series[0].date);
   const t1 = parseDate(series[series.length - 1].date);
   drawAxes(svg, width, height, pad, yLeft[0], yLeft[1], series.map((row) => row.date));
-  polyline(svg, left.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row[leftKey], yLeft[0], yLeft[1], height, pad)]), "#1f4e79", 1.8);
+  polyline(svg, left.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row[leftKey], yLeft[0], yLeft[1], height, pad)]), cssVar("--blue"), 1.8);
   if (right.length) {
-    polyline(svg, right.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row[rightKey], yRight[0], yRight[1], height, pad)]), "#6b4c7a", 1.4);
+    polyline(svg, right.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row[rightKey], yRight[0], yRight[1], height, pad)]), cssVar("--purple"), 1.4);
   }
   card.append(svg);
-  card.append(legend([["#1f4e79", titleLeft], ["#6b4c7a", titleRight]]));
+  card.append(legend([[cssVar("--blue"), titleLeft], [cssVar("--purple"), titleRight]]));
 }
 
 function llssChart(card, llss) {
@@ -310,15 +498,16 @@ function llssChart(card, llss) {
   const t1 = parseDate(dates[dates.length - 1]);
   drawAxes(svg, width, height, pad, y[0], y[1], dates);
   if (series.length > 1) {
-    polyline(svg, series.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row.close, y[0], y[1], height, pad)]), "#1f4e79", 1.7);
+    polyline(svg, series.map((row) => [xScale(parseDate(row.date), t0, t1, width, pad), yScale(row.close, y[0], y[1], height, pad)]), cssVar("--blue"), 1.7);
   } else if (!series.length) {
     card.append(el("p", { class: "sub" }, [llss.priceError || "Nasdaq-100 prices are unavailable. The known turns are still marked."]));
   }
+  const stroke = cssVar("--chart-stroke");
   turns.forEach((turn) => {
     const x = xScale(parseDate(turn.date), t0, t1, width, pad);
     const yy = yScale(turn.ndx, y[0], y[1], height, pad);
-    const color = turn.confirmed ? "#1c6b45" : "#9d342c";
-    add(svg, "circle", { cx: x, cy: yy, r: 5.5, fill: color, stroke: "#fff", "stroke-width": 1.5 });
+    const color = turn.confirmed ? cssVar("--buy") : cssVar("--sell");
+    add(svg, "circle", { cx: x, cy: yy, r: 5.5, fill: color, stroke, "stroke-width": 1.5 });
     let labelY = yy - 34;
     let anchor = "start";
     let labelX = x + 8;
@@ -333,9 +522,9 @@ function llssChart(card, llss) {
   });
   card.append(svg);
   card.append(legend([
-    ["#1f4e79", "Nasdaq-100 close"],
-    ["#9d342c", "Unconfirmed turn"],
-    ["#1c6b45", "Confirmed turn"],
+    [cssVar("--blue"), "Nasdaq-100 close"],
+    [cssVar("--sell"), "Unconfirmed turn"],
+    [cssVar("--buy"), "Confirmed turn"],
   ]));
   card.append(el("p", { class: "caption" }, [
     "Thresholds stay in the labels: a top is confirmed only above +1.5, a bottom only below −1.0. They are not price levels and not a one-standard-deviation band.",
@@ -353,7 +542,30 @@ function legend(items) {
   return row;
 }
 
+function tallyRows(rows) {
+  const tally = { BUY: 0, WAIT: 0, SELL: 0 };
+  rows.forEach((row) => { if (tally[row.champion] != null) tally[row.champion] += 1; });
+  return tally;
+}
+
+function refreshBookView() {
+  if (!dashboardData || !bookTableHost) return;
+  bookWatchBtn.setAttribute("aria-selected", activeBookTab === "watchlist" ? "true" : "false");
+  bookNdxBtn.setAttribute("aria-selected", activeBookTab === "ndx100" ? "true" : "false");
+  const allRows = dashboardData.tabs[activeBookTab] || [];
+  const rows = filterRowsBySignal(allRows);
+  const tallyAll = tallyRows(allRows);
+  const tallyShown = tallyRows(rows);
+  const filtered = signalFilter.size < ALL_SIGNALS.length;
+  const suffix = filtered
+    ? ` · showing ${rows.length}/${allRows.length} (BUY ${tallyShown.BUY} · WAIT ${tallyShown.WAIT} · SELL ${tallyShown.SELL})`
+    : ` · BUY ${tallyAll.BUY} · WAIT ${tallyAll.WAIT} · SELL ${tallyAll.SELL}`;
+  bookCountsEl.textContent = `Buy and sell: Champion${suffix}`;
+  renderTable(bookTableHost, rows, activeBookTab === "ndx100" && !dashboardData.ndxCount, filtered && !rows.length);
+}
+
 function render(data) {
+  dashboardData = data;
   app.replaceChildren();
   statusEl.textContent = data.generatedAt || "";
   if (data.errors && data.errors.length) {
@@ -433,37 +645,32 @@ function render(data) {
 
   const book = el("section", { class: "card", id: "book" });
   book.append(el("h2", {}, ["Champion"]));
-  const counts = el("p", { id: "champion-counts", class: "sub" }, ["Buy and sell: Champion"]);
-  book.append(counts);
+  bookCountsEl = el("p", { id: "champion-counts", class: "sub" }, ["Buy and sell: Champion"]);
+  book.append(bookCountsEl);
   const tabs = el("div", { class: "tabs" });
-  const watchBtn = el("button", { id: "tab-watchlist", type: "button", "aria-selected": "true" }, [`Dash1 watchlist (${data.watchlistCount})`]);
-  const ndxBtn = el("button", { id: "tab-ndx100", type: "button", "aria-selected": "false" }, [`NDX 100 (${data.ndxCount})`]);
-  tabs.append(watchBtn, ndxBtn);
+  bookWatchBtn = el("button", { id: "tab-watchlist", type: "button", "aria-selected": "true" }, [`Dash1 watchlist (${data.watchlistCount})`]);
+  bookNdxBtn = el("button", { id: "tab-ndx100", type: "button", "aria-selected": "false" }, [`NDX 100 (${data.ndxCount})`]);
+  tabs.append(bookWatchBtn, bookNdxBtn);
   book.append(tabs);
   book.append(el("p", { class: "caption" }, [
     "Buy and sell are Champion: weekly TRIX 2/5/7 on price, daily TRIX 3/6/16 and ADX(14) on ln(H/L/C), score at least 3.0. Missing Tx is not a veto. LLSS is not a gate. Pulse is a column, not the trade. Entry and Exit signal are Champion prices.",
   ]));
-  const tableHost = el("div", { id: "book-table" });
-  book.append(tableHost);
+  bookTableHost = el("div", { id: "book-table" });
+  book.append(bookTableHost);
   app.append(book);
 
-  function show(which) {
-    watchBtn.setAttribute("aria-selected", which === "watchlist" ? "true" : "false");
-    ndxBtn.setAttribute("aria-selected", which === "ndx100" ? "true" : "false");
-    const rows = data.tabs[which] || [];
-    const tally = { BUY: 0, WAIT: 0, SELL: 0 };
-    rows.forEach((row) => { if (tally[row.champion] != null) tally[row.champion] += 1; });
-    counts.textContent = `Buy and sell: Champion · BUY ${tally.BUY} · WAIT ${tally.WAIT} · SELL ${tally.SELL}`;
-    renderTable(tableHost, rows, which === "ndx100" && !data.ndxCount);
-  }
-  watchBtn.addEventListener("click", () => show("watchlist"));
-  ndxBtn.addEventListener("click", () => show("ndx100"));
-  show("watchlist");
+  bookWatchBtn.addEventListener("click", () => { activeBookTab = "watchlist"; refreshBookView(); });
+  bookNdxBtn.addEventListener("click", () => { activeBookTab = "ndx100"; refreshBookView(); });
+  refreshBookView();
 }
 
-function renderTable(host, rows, ndxMissing) {
+function renderTable(host, rows, ndxMissing, filteredEmpty) {
   if (ndxMissing) {
     host.replaceChildren(el("p", { class: "empty" }, ["NDX 100 list could not be loaded from Nasdaq."]));
+    return;
+  }
+  if (filteredEmpty) {
+    host.replaceChildren(el("p", { class: "empty" }, ["No rows match the selected Champion signals. Turn on BUY, WAIT, or SELL above."]));
     return;
   }
   if (!rows.length) {
