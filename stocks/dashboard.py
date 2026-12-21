@@ -204,7 +204,7 @@ def _ndx_roc(bars, mri_pack: tuple[list[dict], str]) -> dict:
     }
 
 
-def _nash(rows: list[dict], mri_rows: list[dict], source: str) -> dict:
+def _watchlist_rocs_by_date(rows: list[dict]) -> dict[str, list[float]]:
     by_date: dict[str, list[float]] = defaultdict(list)
     for row in rows:
         if row["ticker"] == "NDX" or row["missing"]:
@@ -212,6 +212,34 @@ def _nash(rows: list[dict], mri_rows: list[dict], source: str) -> dict:
         for point in row["rocPoints"]:
             if point["date"] >= ROC_HISTORY_START:
                 by_date[point["date"]].append(point["roc"])
+    return by_date
+
+
+def nash_mri_chart_series(rows: list[dict], mri_rows: list[dict]) -> list[dict]:
+    by_date = _watchlist_rocs_by_date(rows)
+    mri_by_date = {row["date"]: row for row in mri_rows}
+    series: list[dict] = []
+    for point in chart_mri(mri_rows):
+        day = point["date"]
+        mri = mri_by_date.get(day)
+        rocs = by_date.get(day)
+        if not mri or not rocs:
+            series.append({**point, "nash": None, "nashState": None})
+            continue
+        stats = watchlist_day(rocs)
+        score = nash_score(mri["mri"], stats["risk"], stats["roc"])
+        series.append(
+            {
+                **point,
+                "nash": round(float(score["nash"]), 2),
+                "nashState": score["state"],
+            }
+        )
+    return series
+
+
+def _nash(rows: list[dict], mri_rows: list[dict], source: str) -> dict:
+    by_date = _watchlist_rocs_by_date(rows)
     mri_by_date = {row["date"]: row for row in mri_rows}
     latest = None
     for day in sorted(by_date):
@@ -236,7 +264,7 @@ def _nash(rows: list[dict], mri_rows: list[dict], source: str) -> dict:
         "error": None if latest else "Nash needs both MRI and the watchlist risk history",
         "liquidity": source,
         "latest": latest,
-        "series": chart_mri(mri_rows),
+        "series": nash_mri_chart_series(rows, mri_rows),
     }
 
 

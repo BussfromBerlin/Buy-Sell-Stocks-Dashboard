@@ -20,6 +20,7 @@ from stocks.indicators import (
     tsi_series,
     watchlist_day,
 )
+from stocks.dashboard import nash_mri_chart_series
 from stocks.llss import KNOWN_TURNS, latest_alert, turn_label
 
 
@@ -45,6 +46,37 @@ class FormulaTests(unittest.TestCase):
         score = nash_score(60, 40, 0)
         self.assertAlmostEqual(score["nash"], 48.5)
         self.assertEqual(score["zone"], "NORMAL")
+        self.assertEqual(score["state"], "RISK_ON")
+
+    def test_nash_mri_chart_series_includes_risk_state(self):
+        watch_rows = [
+            {
+                "ticker": "AAPL",
+                "missing": False,
+                "rocPoints": [
+                    {"date": "2024-06-03", "roc": 2.0},
+                    {"date": "2024-06-04", "roc": -5.0},
+                ],
+            },
+            {
+                "ticker": "MSFT",
+                "missing": False,
+                "rocPoints": [
+                    {"date": "2024-06-03", "roc": -1.0},
+                    {"date": "2024-06-04", "roc": -4.0},
+                ],
+            },
+        ]
+        mri_rows = [
+            {"date": "2024-06-03", "mri": 40.0, "zone": "CALM"},
+            {"date": "2024-06-04", "mri": 70.0, "zone": "HIGH"},
+        ]
+        series = nash_mri_chart_series(watch_rows, mri_rows)
+        self.assertEqual(len(series), 2)
+        self.assertEqual(series[0]["nashState"], "RISK_ON")
+        self.assertEqual(series[1]["nashState"], "RISK_OFF")
+        self.assertIn("mri", series[0])
+        self.assertIsNotNone(series[0]["nash"])
         risk = ticker_risk("BUY", "BUY", "BUY", 5, -3, 3, 20)
         self.assertEqual(risk, 0)
         self.assertAlmostEqual(log_ohlc(10, 11, 12)[0], __import__("math").log(12))

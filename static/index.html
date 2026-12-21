@@ -221,6 +221,56 @@ function riskColor(value) {
   return `rgb(${r},${g},${b})`;
 }
 
+function nashMriChart(card, series) {
+  const width = 1100, height = 280, pad = { l: 48, r: 48, t: 16, b: 28 };
+  const svg = chartSvg(width, height);
+  const plotted = series.filter((row) => row.mri != null);
+  if (!plotted.length) {
+    card.append(el("p", { class: "empty" }, ["No series for this chart."]));
+    return;
+  }
+  const yMri = extent(plotted.map((row) => row.mri));
+  const t0 = parseDate(plotted[0].date);
+  const t1 = parseDate(plotted[plotted.length - 1].date);
+  const chartTop = pad.t;
+  const chartBottom = height - pad.b;
+  let stripeWidth = 2;
+  if (plotted.length > 1) {
+    const x0 = xScale(parseDate(plotted[0].date), t0, t1, width, pad);
+    const x1 = xScale(parseDate(plotted[1].date), t0, t1, width, pad);
+    stripeWidth = Math.max(1, (x1 - x0) * 0.9);
+  }
+  plotted.forEach((row) => {
+    if (!row.nashState) return;
+    const x = xScale(parseDate(row.date), t0, t1, width, pad);
+    const fill = row.nashState === "RISK_ON" ? "rgba(28, 107, 69, 0.22)" : "rgba(142, 47, 47, 0.22)";
+    add(svg, "rect", {
+      x: x - stripeWidth / 2,
+      y: chartTop,
+      width: stripeWidth,
+      height: chartBottom - chartTop,
+      fill,
+    });
+  });
+  drawAxes(svg, width, height, pad, yMri[0], yMri[1], plotted.map((row) => row.date));
+  polyline(
+    svg,
+    plotted.map((row) => [
+      xScale(parseDate(row.date), t0, t1, width, pad),
+      yScale(row.mri, yMri[0], yMri[1], height, pad),
+    ]),
+    "#1f4e79",
+    1.8,
+  );
+  card.append(svg);
+  card.append(legend([
+    ["rgba(28, 107, 69, 0.55)", "Risk ON"],
+    ["rgba(142, 47, 47, 0.55)", "Risk OFF"],
+    ["#1f4e79", "MRI"],
+  ]));
+  card.append(el("p", { class: "caption" }, ["Nash score ≥ 65 = Risk OFF; below 65 = Risk ON."]));
+}
+
 function dualChart(card, series, leftKey, rightKey, titleLeft, titleRight) {
   const width = 1100, height = 280, pad = { l: 48, r: 48, t: 16, b: 28 };
   const svg = chartSvg(width, height);
@@ -358,7 +408,7 @@ function render(data) {
     nashCard.append(row);
   }
   if (nash.error) nashCard.append(el("p", { class: "empty" }, [nash.error]));
-  dualChart(nashCard, nash.series || [], "mri", "mri", "MRI", "MRI");
+  nashMriChart(nashCard, nash.series || []);
   app.append(nashCard);
 
   const llss = data.llss;
