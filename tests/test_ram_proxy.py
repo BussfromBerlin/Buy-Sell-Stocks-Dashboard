@@ -1,0 +1,29 @@
+import unittest
+from pathlib import Path
+
+from stocks.ram_proxy import PUBLIC_PREFIX, rewrite_html_paths, upstream_path
+
+
+class RamProxyTests(unittest.TestCase):
+    def test_upstream_path_strips_prefix(self):
+        self.assertEqual(upstream_path("/cross-asset"), "/")
+        self.assertEqual(upstream_path("/cross-asset/"), "/")
+        self.assertEqual(upstream_path("/cross-asset/api/health"), "/api/health")
+        self.assertEqual(upstream_path("/cross-asset/assets/app.js"), "/assets/app.js")
+
+    def test_rewrite_html_paths(self):
+        html = b'<html><script src="/@vite/client"></script><a href="/api/health">x</a></html>'
+        out = rewrite_html_paths(html).decode()
+        self.assertIn('src="/cross-asset/@vite/client"', out)
+        self.assertIn('href="/cross-asset/api/health"', out)
+
+    def test_dashboard_html_has_cross_assets_tab(self):
+        page = Path(__file__).resolve().parents[1] / "static" / "index.html"
+        text = page.read_text(encoding="utf-8")
+        self.assertIn("panel-cross-assets", text)
+        self.assertIn("main-tab-cross-assets", text)
+        self.assertIn(PUBLIC_PREFIX, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
