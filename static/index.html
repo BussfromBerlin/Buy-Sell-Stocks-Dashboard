@@ -116,7 +116,7 @@
     color: var(--btn-fg);
   }
   #refresh[disabled] { opacity: 0.55; cursor: progress; }
-  #app[aria-busy="true"] { opacity: 0.45; pointer-events: none; }
+  #panel-stocks[aria-busy="true"] .card { opacity: 0.45; pointer-events: none; }
   .card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -130,7 +130,26 @@
   .metrics div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 108px; }
   .metrics span { display: block; color: var(--muted); font-size: 12px; }
   .metrics strong { font-variant-numeric: tabular-nums; }
-  svg { width: 100%; height: auto; display: block; }
+  svg { width: 100%; height: auto; min-height: 200px; display: block; }
+  .main-tabs { display: flex; gap: 8px; margin: 0 0 4px; flex-wrap: wrap; }
+  .main-tabs button {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 999px;
+    padding: 10px 18px;
+    font: inherit;
+    cursor: pointer;
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .main-tabs button[aria-selected="true"] { background: var(--ink); color: var(--btn-fg); border-color: var(--ink); }
+  .main-panel { display: none; }
+  .main-panel.active { display: block; }
+  .ram-subtabs { margin-bottom: 10px; }
+  #ram-iframe-wrap { min-height: 480px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+  #ram-iframe { width: 100%; height: min(80vh, 920px); min-height: 520px; border: 0; display: block; }
+  .ram-fallback { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
+  .ram-fallback strong { display: block; margin-bottom: 6px; }
   .missing-note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
   .alert-on { background: var(--alert-on-bg); border: 1px solid var(--alert-on-border); border-radius: 8px; padding: 10px 12px; font-weight: 650; }
   .alert-off { background: var(--alert-off-bg); border: 1px solid var(--alert-off-border); border-radius: 8px; padding: 10px 12px; }
@@ -178,7 +197,34 @@
     <button id="refresh" type="button">Refresh</button>
   </div>
 </header>
-<main id="app"></main>
+<nav class="main-tabs" role="tablist" aria-label="Dashboard views" style="width: min(1180px, calc(100% - 32px)); margin: 0 auto;">
+  <button type="button" id="main-tab-stocks" role="tab" aria-selected="true" aria-controls="panel-stocks">Stocks</button>
+  <button type="button" id="main-tab-cross-assets" role="tab" aria-selected="false" aria-controls="panel-cross-assets">Cross Assets</button>
+</nav>
+<section id="panel-stocks" class="main-panel active" role="tabpanel" aria-labelledby="main-tab-stocks">
+  <main id="app"></main>
+</section>
+<section id="panel-cross-assets" class="main-panel" role="tabpanel" aria-labelledby="main-tab-cross-assets" hidden>
+  <div style="display:block;width:min(1180px,calc(100% - 32px));margin:0 auto;padding:8px 0 24px;">
+    <div class="card" id="cross-assets-card">
+      <h2>Cross Assets Monitor</h2>
+      <p class="sub">Sector stocks, multi-pillar risk, Nash/MRI, and financial warning — proxied from the RAM sidecar (Dash1 <code>risk-asset-monitor</code>, PR #8/#9 <code>?tab=</code> deep links).</p>
+      <div class="tabs ram-subtabs" id="ram-subtabs" role="tablist" aria-label="Cross Asset Monitor views">
+        <button type="button" data-ram-tab="stocks" aria-selected="true">Stocks sectors</button>
+        <button type="button" data-ram-tab="cross_asset" aria-selected="false">Cross Asset pillars</button>
+        <button type="button" data-ram-tab="nash_mri" aria-selected="false">Nash / MRI</button>
+        <button type="button" data-ram-tab="financial_warning" aria-selected="false">Financial warning</button>
+      </div>
+      <div id="ram-iframe-wrap">
+        <iframe id="ram-iframe" title="Cross Asset Monitor" src="about:blank"></iframe>
+      </div>
+      <div id="ram-fallback" class="ram-fallback" hidden>
+        <strong>Cross Asset Monitor is not reachable</strong>
+        <span>Start RAM on the same host, then reload this tab. From a Dash1 clone: <code>cd risk-asset-monitor &amp;&amp; npm run dev</code> (default <code>http://127.0.0.1:8787</code>). Or run <code>bash scripts/run-with-ram.sh</code> in this repo. Override upstream with <code>RISK_ASSET_MONITOR_URL</code>.</span>
+      </div>
+    </div>
+  </div>
+</section>
 <script>
 const STORAGE_THEME = "stocks-theme";
 const STORAGE_SIGNALS = "stocks-signal-filter";
@@ -188,7 +234,20 @@ const statusEl = document.getElementById("status");
 const refreshBtn = document.getElementById("refresh");
 const themeToggle = document.getElementById("theme-toggle");
 const app = document.getElementById("app");
+const panelStocks = document.getElementById("panel-stocks");
+const panelCross = document.getElementById("panel-cross-assets");
+const mainTabStocks = document.getElementById("main-tab-stocks");
+const mainTabCross = document.getElementById("main-tab-cross-assets");
+const ramIframe = document.getElementById("ram-iframe");
+const ramFallback = document.getElementById("ram-fallback");
+const ramIframeWrap = document.getElementById("ram-iframe-wrap");
+const ramSubtabButtons = Array.from(document.querySelectorAll("#ram-subtabs button[data-ram-tab]"));
 const signalChips = Array.from(document.querySelectorAll(".chip[data-signal]"));
+
+const RAM_PROXY_PREFIX = "/cross-asset/";
+let activeMainTab = "stocks";
+let activeRamTab = "stocks";
+let ramEmbedStarted = false;
 
 let dashboardData = null;
 let activeBookTab = "watchlist";
@@ -270,6 +329,68 @@ syncSignalChips();
 initTheme();
 signalChips.forEach((chip) => chip.addEventListener("click", () => toggleSignalChip(chip)));
 themeToggle.addEventListener("click", toggleTheme);
+
+function setMainTab(tab) {
+  activeMainTab = tab;
+  const stocksOn = tab === "stocks";
+  mainTabStocks.setAttribute("aria-selected", stocksOn ? "true" : "false");
+  mainTabCross.setAttribute("aria-selected", stocksOn ? "false" : "true");
+  panelStocks.classList.toggle("active", stocksOn);
+  panelCross.classList.toggle("active", !stocksOn);
+  panelStocks.hidden = !stocksOn;
+  panelCross.hidden = stocksOn;
+  if (!stocksOn) void startRamEmbed();
+}
+
+mainTabStocks.addEventListener("click", () => setMainTab("stocks"));
+mainTabCross.addEventListener("click", () => setMainTab("cross-assets"));
+
+function ramProxyUrl(tab) {
+  return `${RAM_PROXY_PREFIX}?tab=${encodeURIComponent(tab)}`;
+}
+
+function showRamFallback(show) {
+  if (ramFallback) ramFallback.hidden = !show;
+  if (ramIframeWrap) ramIframeWrap.hidden = show;
+}
+
+function setRamTab(tab) {
+  activeRamTab = tab;
+  ramSubtabButtons.forEach((btn) => {
+    btn.setAttribute("aria-selected", btn.dataset.ramTab === tab ? "true" : "false");
+  });
+  if (ramIframe && !ramIframeWrap.hidden) {
+    ramIframe.src = ramProxyUrl(tab);
+  }
+}
+
+ramSubtabButtons.forEach((btn) => {
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    setRamTab(btn.dataset.ramTab);
+  });
+});
+
+async function probeRamViaStocks() {
+  try {
+    const health = await fetch("/api/health", { cache: "no-store" }).then((r) => r.json());
+    return Boolean(health.ram && health.ram.reachable);
+  } catch {
+    return false;
+  }
+}
+
+async function startRamEmbed() {
+  if (ramEmbedStarted) return;
+  ramEmbedStarted = true;
+  const up = await probeRamViaStocks();
+  if (!up) {
+    showRamFallback(true);
+    return;
+  }
+  showRamFallback(false);
+  setRamTab(activeRamTab);
+}
 
 function text(value) {
   if (value == null || value === "") return "—";
@@ -565,6 +686,9 @@ function refreshBookView() {
 }
 
 function render(data) {
+  if (!data || !data.watchlistIndex) {
+    throw new Error("Dashboard payload is incomplete.");
+  }
   dashboardData = data;
   app.replaceChildren();
   statusEl.textContent = data.generatedAt || "";
@@ -718,10 +842,24 @@ function statusLine(status) {
   return `${status.phase}${pct} ${status.detail || ""}`.trim();
 }
 
+async function loadDashboard() {
+  const response = await fetch("/api/dashboard");
+  const data = await response.json();
+  if (response.status === 202 || !data.watchlistIndex) {
+    const pending = new Error("not-ready");
+    pending.pending = true;
+    throw pending;
+  }
+  if (!response.ok) {
+    throw new Error(data.error || "Dashboard unavailable");
+  }
+  render(data);
+}
+
 async function poll() {
   const status = await fetch("/api/status").then((response) => response.json());
   refreshBtn.disabled = !status.ready || status.busy;
-  app.setAttribute("aria-busy", status.busy ? "true" : "false");
+  panelStocks.setAttribute("aria-busy", status.busy ? "true" : "false");
   if (status.error && !status.ready) {
     statusEl.textContent = status.error;
     app.replaceChildren(el("p", { class: "empty" }, [status.error]));
@@ -734,8 +872,15 @@ async function poll() {
     return;
   }
   refreshBtn.textContent = "Refresh";
-  const data = await fetch("/api/dashboard").then((response) => response.json());
-  render(data);
+  try {
+    await loadDashboard();
+  } catch (error) {
+    if (error.pending) {
+      setTimeout(poll, 800);
+      return;
+    }
+    throw error;
+  }
 }
 
 refreshBtn.addEventListener("click", async () => {

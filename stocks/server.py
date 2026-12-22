@@ -6,8 +6,10 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from stocks.dashboard import build
+from stocks.ram_proxy import PUBLIC_PREFIX, fetch_upstream, health_payload
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "static" / "index.html"
@@ -88,6 +90,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_proxy(self, code: int, headers: list[tuple[str, str]], body: bytes) -> None:
+        self.send_response(code)
+        self.send_header("Cache-Control", "no-store")
+        for key, value in headers:
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _proxy_ram(self, path: str, query: str) -> None:
+        try:
+            status, headers, body = fetch_upstream(path, query)
+        except ConnectionError as exc:
+            msg = (
+                f"Cross Asset Monitor is not reachable at the configured URL ({exc}). "
+                "Start RAM: cd ../Dash1/risk-asset-monitor && npm run dev "
+                "(or bash scripts/run-with-ram.sh from this repo)."
+            )
+            self._send(502, msg.encode(), "text/plain; charset=utf-8")
+            return
+        self._send_proxy(status, headers, body)
+
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         if path != "/api/refresh":
@@ -106,9 +130,17 @@ class Handler(BaseHTTPRequestHandler):
         self._send(202, json.dumps(STATE.status()).encode(), "application/json")
 
     def do_GET(self) -> None:
-        path = self.path.split("?", 1)[0]
+        split = urlsplit(self.path)
+        path = split.path
+        query = split.query
         if path in PAGES:
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            return
+        if path == "/api/health":
+            with STATE.lock:
+                ready = STATE.ready
+            body = json.dumps(health_payload(ready)).encode()
+            self._send(200, body, "application/json")
             return
         if path == "/api/status":
             body = json.dumps(STATE.status()).encode()
@@ -131,6 +163,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(payload).encode()
             self._send(200, body, "application/json")
             return
+        if path == PUBLIC_PREFIX or path.startswith(PUBLIC_PREFIX + "/"):
+            self._proxy_ram(path, query)
+            return
         if path == "/favicon.ico":
             self._send(204, b"", "image/x-icon")
             return
@@ -141,4 +176,5 @@ def main() -> None:
     threading.Thread(target=_build, daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Stocks http://{HOST}:{PORT}/stocks", flush=True)
+    print(f"RAM proxy {PUBLIC_PREFIX}/ -> {health_payload(False)['ram']['url']}", flush=True)
     server.serve_forever()

@@ -8,7 +8,35 @@ A stock dashboard. Buy and sell are the Champion model. The ticker tabs still sh
 python3 -m stocks
 ```
 
-Open http://127.0.0.1:8765/stocks. The same page is also at `/`. The server listens on `0.0.0.0:8765`.
+Open http://127.0.0.1:8765/stocks. The same page is also at `/`. The server listens on `0.0.0.0:8765`, so other machines on your LAN can use `http://<host-ip>:8765/stocks` (for example `http://192.168.178.80:8765/stocks`).
+
+`GET /api/health` reports whether the Stocks payload is ready and whether the Cross Asset Monitor sidecar is reachable.
+
+## Tabs
+
+| Tab | Content |
+| --- | --- |
+| **Stocks** | Champion board, watchlist / NDX tables, ROC, Nash/MRI, and LLSS charts (same-origin JSON from `/api/dashboard`). |
+| **Cross Assets** | Cross Asset Monitor (RAM) from Dash1 `risk-asset-monitor/`, embedded through a same-origin reverse proxy. Sub-tabs deep-link with `?tab=stocks`, `cross_asset`, `nash_mri`, or `financial_warning` (see [Dash1 PR #8](https://github.com/BussfromBerlin/Dash1/pull/8) / [PR #9](https://github.com/BussfromBerlin/Dash1/pull/9)). |
+
+### RAM sidecar
+
+The Stocks server proxies `GET /cross-asset/…` to **`RISK_ASSET_MONITOR_URL`** (default `http://127.0.0.1:8787`). That keeps the iframe on the same host/port as the dashboard (no browser CORS issues on your LAN).
+
+Clone Dash1 alongside this repo (or set **`DASH1_RAM_DIR`**) and start RAM:
+
+```bash
+cd ../Dash1/risk-asset-monitor && npm run dev
+# → http://127.0.0.1:8787/
+```
+
+Or start both from this repository when `DASH1_RAM_DIR` or `../Dash1/risk-asset-monitor` exists:
+
+```bash
+bash scripts/run-with-ram.sh
+```
+
+If RAM is down, the **Cross Assets** tab shows a short fallback with these commands.
 
 **Refresh** refetches Yahoo, Nasdaq, and FRED, then recomputes every card. It is not a browser reload of the last payload.
 
