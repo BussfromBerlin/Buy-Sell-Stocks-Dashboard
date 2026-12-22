@@ -24,6 +24,11 @@ class RamProxyTests(unittest.TestCase):
         self.assertIn('fetch("/cross-asset/api/series")', out)
         self.assertIn('from "/cross-asset/node_modules/vue/index.js"', out)
 
+    def test_rewrite_asset_paths_shared_module(self):
+        js = b'import("/shared/window.ts");'
+        out = rewrite_asset_paths(js).decode()
+        self.assertIn('import("/cross-asset/shared/window.ts")', out)
+
     def test_rewrite_asset_paths_css(self):
         css = b'@import "/assets/theme.css"; body { background: url("/favicon.ico"); }'
         out = rewrite_asset_paths(css).decode()

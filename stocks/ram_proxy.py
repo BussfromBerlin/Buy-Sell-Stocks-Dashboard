@@ -24,7 +24,7 @@ HOP_BY_HOP = frozenset(
     }
 )
 
-_ROOT_SEGMENT = r"(?:api/|src/|node_modules/|@vite/|assets/|favicon(?:\.ico)?)"
+_ROOT_SEGMENT = r"(?:api/|src/|shared/|node_modules/|@vite/|assets/|favicon(?:\.ico)?)"
 _SLASH_AFTER_QUOTE = r"/(?!/)(?!cross-asset/)"
 
 _ASSET_ATTR = re.compile(
