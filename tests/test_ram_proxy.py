@@ -40,6 +40,16 @@ class RamProxyTests(unittest.TestCase):
         out = rewrite_asset_paths(js).decode()
         self.assertEqual(js.decode(), out)
 
+    def test_rewrite_asset_paths_skips_production_embed_bundle(self):
+        """EMBED_BASE=/cross-asset/ bundles must not be rewritten (avoids double prefix)."""
+        js = (
+            b'const base="/cross-asset/";'
+            b'export async function load(){return fetch("/cross-asset/api/series");}'
+        )
+        out = rewrite_asset_paths(js).decode()
+        self.assertEqual(js.decode(), out)
+        self.assertNotIn("/cross-asset/cross-asset/", out)
+
     def test_dashboard_html_has_cross_assets_tab(self):
         page = Path(__file__).resolve().parents[1] / "static" / "index.html"
         text = page.read_text(encoding="utf-8")

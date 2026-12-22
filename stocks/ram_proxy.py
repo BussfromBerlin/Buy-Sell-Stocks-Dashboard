@@ -53,6 +53,10 @@ _REWRITE_JS_CSS = frozenset(
     }
 )
 
+# Production RAM embed builds bake EMBED_BASE (e.g. "/cross-asset/"); rewriting again
+# would double-prefix API URLs (/cross-asset/cross-asset/api/...) and break JSON parsing.
+_BAKED_EMBED_BASE_MARKER = f'"{PUBLIC_PREFIX}/"'
+
 
 def ram_base_url() -> str:
     raw = os.environ.get("RISK_ASSET_MONITOR_URL", DEFAULT_RAM_URL).strip()
@@ -111,6 +115,8 @@ def rewrite_asset_paths(body: bytes, prefix: str = PUBLIC_PREFIX) -> bytes:
     try:
         text = body.decode("utf-8")
     except UnicodeDecodeError:
+        return body
+    if _BAKED_EMBED_BASE_MARKER in text:
         return body
     return _rewrite_text_paths(text, prefix).encode("utf-8")
 
