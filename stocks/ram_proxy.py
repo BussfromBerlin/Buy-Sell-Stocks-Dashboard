@@ -24,13 +24,33 @@ HOP_BY_HOP = frozenset(
     }
 )
 
+_ROOT_SEGMENT = r"(?:api/|src/|node_modules/|@vite/|assets/|favicon(?:\.ico)?)"
+_SLASH_AFTER_QUOTE = r"/(?!/)(?!cross-asset/)"
+
 _ASSET_ATTR = re.compile(
-    r"""(?P<attr>href|src)\s*=\s*(?P<q>["'])/(?!/)""",
+    rf"""(?P<attr>href|src)\s*=\s*(?P<q>["']){_SLASH_AFTER_QUOTE}""",
     re.IGNORECASE,
 )
 _IMPORT_FROM = re.compile(
-    r"""(?P<prefix>from\s+|import\s+)(?P<q>["'])/(?!/)""",
+    rf"""(?P<prefix>from\s+|import\s+)(?P<q>["']){_SLASH_AFTER_QUOTE}""",
     re.IGNORECASE,
+)
+_QUOTED_ROOT = re.compile(
+    rf"""(?P<q>["']){_SLASH_AFTER_QUOTE}(?P<root>{_ROOT_SEGMENT})""",
+    re.IGNORECASE,
+)
+_CSS_URL = re.compile(
+    rf"""(?P<lead>url\s*\(\s*)(?P<q>["']?){_SLASH_AFTER_QUOTE}(?P<root>{_ROOT_SEGMENT})""",
+    re.IGNORECASE,
+)
+
+_REWRITE_JS_CSS = frozenset(
+    {
+        "text/css",
+        "text/javascript",
+        "application/javascript",
+        "application/x-javascript",
+    }
 )
 
 
@@ -52,6 +72,29 @@ def upstream_path(request_path: str) -> str:
     return request_path
 
 
+def _rewrite_text_paths(text: str, prefix: str = PUBLIC_PREFIX) -> str:
+    """Prefix RAM absolute paths so the dashboard proxy can serve them."""
+
+    def attr_repl(match: re.Match[str]) -> str:
+        return f'{match.group("attr")}={match.group("q")}{prefix}/'
+
+    def import_repl(match: re.Match[str]) -> str:
+        return f'{match.group("prefix")}{match.group("q")}{prefix}/'
+
+    def quoted_repl(match: re.Match[str]) -> str:
+        return f'{match.group("q")}{prefix}/{match.group("root")}'
+
+    def css_url_repl(match: re.Match[str]) -> str:
+        q = match.group("q") or '"'
+        return f'{match.group("lead")}{q}{prefix}/{match.group("root")}'
+
+    text = _ASSET_ATTR.sub(attr_repl, text)
+    text = _IMPORT_FROM.sub(import_repl, text)
+    text = _QUOTED_ROOT.sub(quoted_repl, text)
+    text = _CSS_URL.sub(css_url_repl, text)
+    return text
+
+
 def rewrite_html_paths(body: bytes, prefix: str = PUBLIC_PREFIX) -> bytes:
     """Point RAM absolute asset URLs at the dashboard proxy prefix."""
     try:
@@ -60,16 +103,16 @@ def rewrite_html_paths(body: bytes, prefix: str = PUBLIC_PREFIX) -> bytes:
         return body
     if "<html" not in text.lower() and "<!doctype" not in text.lower():
         return body
+    return _rewrite_text_paths(text, prefix).encode("utf-8")
 
-    def attr_repl(match: re.Match[str]) -> str:
-        return f'{match.group("attr")}={match.group("q")}{prefix}/'
 
-    def import_repl(match: re.Match[str]) -> str:
-        return f'{match.group("prefix")}{match.group("q")}{prefix}/'
-
-    text = _ASSET_ATTR.sub(attr_repl, text)
-    text = _IMPORT_FROM.sub(import_repl, text)
-    return text.encode("utf-8")
+def rewrite_asset_paths(body: bytes, prefix: str = PUBLIC_PREFIX) -> bytes:
+    """Rewrite absolute RAM paths in proxied JS/CSS (e.g. Vite dev modules)."""
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        return body
+    return _rewrite_text_paths(text, prefix).encode("utf-8")
 
 
 def probe_ram(timeout: float = 2.5) -> bool:
@@ -114,6 +157,8 @@ def fetch_upstream(
             break
     if content_type == "text/html":
         body = rewrite_html_paths(body)
+    elif content_type in _REWRITE_JS_CSS:
+        body = rewrite_asset_paths(body)
 
     filtered: list[tuple[str, str]] = []
     for key, value in headers:

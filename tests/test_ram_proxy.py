@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from stocks.ram_proxy import PUBLIC_PREFIX, rewrite_html_paths, upstream_path
+from stocks.ram_proxy import PUBLIC_PREFIX, rewrite_asset_paths, rewrite_html_paths, upstream_path
 
 
 class RamProxyTests(unittest.TestCase):
@@ -16,6 +16,24 @@ class RamProxyTests(unittest.TestCase):
         out = rewrite_html_paths(html).decode()
         self.assertIn('src="/cross-asset/@vite/client"', out)
         self.assertIn('href="/cross-asset/api/health"', out)
+
+    def test_rewrite_asset_paths_javascript(self):
+        js = b'import "/src/main.ts"; fetch("/api/series"); import x from "/node_modules/vue/index.js";'
+        out = rewrite_asset_paths(js).decode()
+        self.assertIn('import "/cross-asset/src/main.ts"', out)
+        self.assertIn('fetch("/cross-asset/api/series")', out)
+        self.assertIn('from "/cross-asset/node_modules/vue/index.js"', out)
+
+    def test_rewrite_asset_paths_css(self):
+        css = b'@import "/assets/theme.css"; body { background: url("/favicon.ico"); }'
+        out = rewrite_asset_paths(css).decode()
+        self.assertIn('"/cross-asset/assets/theme.css"', out)
+        self.assertIn('url("/cross-asset/favicon.ico")', out)
+
+    def test_rewrite_skips_already_prefixed(self):
+        js = b'import "/cross-asset/src/main.ts";'
+        out = rewrite_asset_paths(js).decode()
+        self.assertEqual(js.decode(), out)
 
     def test_dashboard_html_has_cross_assets_tab(self):
         page = Path(__file__).resolve().parents[1] / "static" / "index.html"
