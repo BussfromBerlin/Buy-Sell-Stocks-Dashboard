@@ -23,17 +23,22 @@ Open http://127.0.0.1:8765/stocks. The same page is also at `/`. The server list
 
 The Stocks server proxies `GET /cross-asset/…` to **`RISK_ASSET_MONITOR_URL`** (default `http://127.0.0.1:8787`). That keeps the iframe on the same host/port as the dashboard (no browser CORS issues on your LAN).
 
-Clone Dash1 alongside this repo (or set **`DASH1_RAM_DIR`**) and start RAM:
+For the **Cross Assets** tab on your LAN, run RAM in **embed (production) mode** so the UI is built with `base: '/cross-asset/'` and served from port 8787. This avoids a blank white iframe that can happen when proxying Vite dev alone.
 
-```bash
-cd ../Dash1/risk-asset-monitor && npm run dev
-# → http://127.0.0.1:8787/
-```
-
-Or start both from this repository when `DASH1_RAM_DIR` or `../Dash1/risk-asset-monitor` exists:
+Clone Dash1 (or your `risk-asset-monitor` checkout) alongside this repo, or set **`DASH1_RAM_DIR`**, then start both services:
 
 ```bash
 bash scripts/run-with-ram.sh
+```
+
+`run-with-ram.sh` defaults to **`RAM_MODE=embed`**: `EMBED_BASE=/cross-asset/`, `npm run build`, then `NODE_ENV=production npm start` on **8787**. Override with **`RAM_MODE=dev`** only when you need hot reload (the proxy still rewrites Vite paths in HTML/JS/CSS for `/cross-asset/`).
+
+Manual embed (RAM only):
+
+```bash
+cd ../Dash1/risk-asset-monitor
+EMBED_BASE=/cross-asset/ npm run build
+EMBED_BASE=/cross-asset/ NODE_ENV=production PORT=8787 npm start
 ```
 
 If RAM is down, the **Cross Assets** tab shows a short fallback with these commands.
